@@ -107,6 +107,7 @@ int main() {
     assert(GetTempPathW(MAX_PATH, temp));
     assert(GetTempFileNameW(temp, L"mbt", 0, root));
     assert(DeleteFileW(root) && CreateDirectoryW(root, nullptr));
+    assert(configPath(true));
     readConfig();
     assert(confirmDelete && fullPercent == 5 && capacity);
     startupKey = mockDisk.key; // Never modify the test user's real startup list.

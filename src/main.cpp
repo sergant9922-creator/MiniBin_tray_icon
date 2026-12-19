@@ -107,8 +107,24 @@ void changeConfirmation(HWND window) {
     notifyExplorer();
 }
 
+// A shared installation ships a read-only template. Each user gets an
+// independent writable copy, even when the chosen install folder is writable.
+bool configPath(bool initialize) {
+    wchar_t defaults[32768];
+    StringCchPrintfW(defaults, ARRAYSIZE(defaults), L"%s\\MiniBin.defaults.ini", root);
+    if (GetFileAttributesW(defaults) == INVALID_FILE_ATTRIBUTES) {
+        return SUCCEEDED(StringCchPrintfW(file, ARRAYSIZE(file), L"%s\\MiniBin.ini", root));
+    }
+    wchar_t local[MAX_PATH], dir[MAX_PATH];
+    if (FAILED(SHGetFolderPathW(nullptr, CSIDL_LOCAL_APPDATA, nullptr, SHGFP_TYPE_CURRENT, local)) ||
+        FAILED(StringCchPrintfW(dir, ARRAYSIZE(dir), L"%s\\MiniBin", local)) ||
+        FAILED(StringCchPrintfW(file, ARRAYSIZE(file), L"%s\\MiniBin.ini", dir))) return false;
+    if (!initialize) return true;
+    if (!CreateDirectoryW(dir, nullptr) && GetLastError() != ERROR_ALREADY_EXISTS) return false;
+    return CopyFileW(defaults, file, TRUE) || GetLastError() == ERROR_FILE_EXISTS;
+}
+
 void readConfig() {
-    StringCchPrintfW(file, ARRAYSIZE(file), L"%s\\MiniBin.ini", root);
     flyout::backgroundAlpha = flyout::opacity(GetPrivateProfileIntW(L"MiniBin", L"Transparency", 22, file));
     flyout::preferAcrylic = GetPrivateProfileIntW(L"MiniBin", L"UseAcrylic", 0, file) == 1;
     wchar_t flag[16];
@@ -375,8 +391,14 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR args, int) {
     if (!slash) return 1;
     *slash = 0;
     SetProcessDPIAware();
+    const bool check = !wcscmp(args, L"--check");
+    if (!configPath(!check)) {
+        if (!check) MessageBoxW(nullptr, L"Не удалось создать файл настроек MiniBin.ini.",
+                                L"MiniBin", MB_ICONERROR);
+        return 8;
+    }
     readConfig();
-    if (!wcscmp(args, L"--check")) {
+    if (check) {
         if (!capacity) return 7;
         for (int n = 0; n <= 100; n += 25)
             for (int t = 0; t < 2; ++t) {
